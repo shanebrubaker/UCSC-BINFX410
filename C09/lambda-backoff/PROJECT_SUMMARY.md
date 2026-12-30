@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-This is a complete, production-ready educational project for teaching AWS Step Functions exponential backoff retry patterns to bioinformatics students.
+This is a complete, production-ready educational project for teaching AWS Step Functions exponential backoff retry patterns to bioinformatics students. It runs on a simulated AWS on the student's own computer, so no AWS account is needed.
 
 ---
 
@@ -45,17 +45,17 @@ C09/
 │   │                                             # - Pre-flight checks
 │   │                                             # - CloudFormation deployment
 │   │                                             # - Validation
-│   │                                             # - Test execution
 │   │
 │   ├── execute.sh                               # State machine execution
-│   │                                             # - Real-time monitoring
 │   │                                             # - Retry visualization
 │   │                                             # - Log display
+│   │
+│   ├── run_workflow.py                          # Runs the deployed workflow locally
+│   │                                             # - Same retry rules and waits as AWS
 │   │
 │   └── cleanup.sh                               # Complete resource removal
 │                                                 # - Safe deletion prompts
 │                                                 # - Verification steps
-│                                                 # - Cost safety
 │
 └── examples/
     └── sample-output.txt                        # Expected execution output
@@ -71,7 +71,7 @@ C09/
 
 ### Lambda Function
 - **Runtime:** Python 3.12
-- **Memory:** 128MB (minimum cost)
+- **Memory:** 128MB (the minimum)
 - **Timeout:** 3 seconds
 - **Failure Rate:** 60% (configurable)
 - **Dependencies:** None (stdlib only)
@@ -90,12 +90,6 @@ C09/
 - **Principle:** Least privilege
 - **Lambda Role:** CloudWatch Logs write-only
 - **Step Functions Role:** Specific Lambda invoke only
-
-### Cost Profile
-- **Lambda:** ~100 invocations = $0.00 (free tier)
-- **Step Functions:** ~300 transitions = $0.00 (free tier)
-- **CloudWatch:** ~10MB logs = $0.00 (free tier)
-- **Total:** $0.00 for typical educational usage
 
 ---
 
@@ -147,7 +141,6 @@ Students who complete this project will understand:
 - Architecture diagrams
 - Usage examples
 - Troubleshooting guide
-- Cost breakdown
 - Learning checkpoints
 
 ### TUTORIAL.md (6,000+ words)
@@ -181,21 +174,16 @@ Students who complete this project will understand:
 ```
 - Complete validation
 - Error checking
-- Test execution
 - Status reporting
 
 ### Option 2: CloudFormation CLI
 ```bash
+source ../../aws_local.sh
 aws cloudformation create-stack \
   --stack-name bioinfo-stepfunctions-demo \
   --template-body file://infrastructure/cloudformation.yaml \
   --capabilities CAPABILITY_NAMED_IAM
 ```
-
-### Option 3: AWS Console
-- Upload `cloudformation.yaml`
-- Follow wizard
-- Visual deployment
 
 ---
 
@@ -209,10 +197,9 @@ aws cloudformation create-stack \
 5. Cleanup verification
 
 ### Expected Behavior
-- **Success Rate:** ~99.99% (with 6 attempts)
+- **Success Rate:** ~95% (with 6 attempts)
 - **Average Attempts:** 2-3
-- **Execution Time:** 5-60 seconds (varies with retries)
-- **Cost:** $0.00 (free tier)
+- **Execution Time:** 1-65 seconds (varies with retries)
 
 ---
 
@@ -227,17 +214,16 @@ aws cloudformation create-stack \
 
 ### For Students
 - Hands-on learning
-- Real AWS environment
+- Real AWS commands and templates, on a simulated AWS
 - Visible results
 - Safe to experiment
-- Free tier compatible
 - Career-relevant skills
 
 ### Exercises Included
 1. Modify retry parameters
 2. Change failure rates
 3. Add custom error handling
-4. Monitor costs
+4. Estimate costs
 5. Analyze CloudWatch logs
 6. Calculate retry probabilities
 
@@ -304,12 +290,6 @@ Perfect for:
 
 ## Compliance & Safety
 
-### AWS Free Tier
-- All resources within limits
-- Clear cost warnings
-- Usage monitoring examples
-- Cleanup verification
-
 ### Security
 - No hardcoded credentials
 - Least-privilege IAM
@@ -363,7 +343,6 @@ After completing this project, students can:
 - **Documentation:** 10,000+ words
 - **Setup Time:** 5 minutes
 - **Learning Time:** 2-4 hours
-- **Cost:** $0.00
 
 ---
 
@@ -378,13 +357,13 @@ After completing this project, students can:
 ### Updates Needed
 - Monitor Python runtime EOL
 - Update AWS SDK references (if added)
-- Refresh cost information annually
+- Check that the exercise still works with new Moto releases
 
 ---
 
 ## Conclusion
 
-This is a **complete, tested, production-ready educational project** that teaches critical cloud orchestration patterns through hands-on AWS experience. It's specifically designed for bioinformatics students but applicable to any field requiring reliable API integrations.
+This is a **complete, tested, production-ready educational project** that teaches critical cloud orchestration patterns through hands-on experience. It's specifically designed for bioinformatics students but applicable to any field requiring reliable API integrations.
 
 **Ready to deploy and use immediately.**
 
@@ -393,6 +372,9 @@ This is a **complete, tested, production-ready educational project** that teache
 ## Quick Commands Reference
 
 ```bash
+# Start the simulator (in another Terminal, from the course folder)
+python aws_local.py
+
 # Deploy
 ./scripts/deploy.sh
 
@@ -400,7 +382,9 @@ This is a **complete, tested, production-ready educational project** that teache
 ./scripts/execute.sh
 
 # View logs
-aws logs tail /aws/lambda/bioinfo-stepfunctions-demo-unreliable-api --follow
+source ../../aws_local.sh
+aws logs filter-log-events --log-group-name /aws/lambda/bioinfo-stepfunctions-demo-unreliable-api \
+  --query 'events[*].[message]' --output text
 
 # Cleanup
 ./scripts/cleanup.sh
@@ -409,6 +393,5 @@ aws logs tail /aws/lambda/bioinfo-stepfunctions-demo-unreliable-api --follow
 ---
 
 **Last Updated:** 2026-01-05
-**AWS Region:** us-east-1 (recommended)
+**AWS Region:** us-east-1 (simulated)
 **Tested:** ✓ Fully tested and validated
-**Cost:** $0.00 (free tier compatible)

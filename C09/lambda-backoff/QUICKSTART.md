@@ -2,24 +2,24 @@
 
 ## 5-Minute Setup
 
-### Step 1: Prerequisites
+### Step 1: Start the Simulated AWS
+
+No AWS account is needed. In a separate Terminal, go to the course folder (the one with `aws_local.py`) and run:
+
 ```bash
-# Check AWS CLI
-aws --version
-
-# Check jq
-jq --version
-
-# Configure AWS (if not already done)
-aws configure
+pip install "moto[server]" boto3 awscli
+python aws_local.py
 ```
+
+Leave that Terminal open while you work. Closing it deletes everything you created in the simulator.
+
+You also need `jq` (see `README.md`). Run the remaining steps from this folder, in your first Terminal.
 
 ### Step 2: Deploy
 ```bash
 chmod +x scripts/*.sh
 ./scripts/deploy.sh
 ```
-**Wait:** 2-3 minutes
 
 ### Step 3: Execute
 ```bash
@@ -29,7 +29,9 @@ chmod +x scripts/*.sh
 
 ### Step 4: View Logs
 ```bash
-aws logs tail /aws/lambda/bioinfo-stepfunctions-demo-unreliable-api --follow
+source ../../aws_local.sh   # once per Terminal
+aws logs filter-log-events --log-group-name /aws/lambda/bioinfo-stepfunctions-demo-unreliable-api \
+  --query 'events[*].[message]' --output text
 ```
 
 ### Step 5: Clean Up
@@ -53,7 +55,8 @@ aws logs tail /aws/lambda/bioinfo-stepfunctions-demo-unreliable-api --follow
 
 ### View Logs
 ```bash
-aws logs tail /aws/lambda/<function-name> --follow
+aws logs filter-log-events --log-group-name /aws/lambda/<function-name> \
+  --query 'events[*].[message]' --output text
 ```
 
 ### Cleanup
@@ -79,12 +82,6 @@ aws logs tail /aws/lambda/<function-name> --follow
 2. Study `TUTORIAL.md` for deep dive
 3. Check `examples/sample-output.txt` for expected results
 4. Modify retry parameters and observe changes
-
----
-
-## Cost
-
-**$0.00** - Everything is free tier compatible!
 
 ---
 

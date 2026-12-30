@@ -4,15 +4,11 @@
 # Bioinformatics Step Functions Deployment Script
 ################################################################################
 #
-# This script deploys the complete AWS infrastructure using CloudFormation.
+# This script deploys the project to the simulated AWS using CloudFormation.
 #
 # Prerequisites:
-# - AWS CLI installed and configured
-# - Valid AWS credentials with permissions to create:
-#   * Lambda functions
-#   * Step Functions state machines
-#   * IAM roles
-#   * CloudWatch log groups
+# - The simulated AWS is running (python aws_local.py, in another Terminal)
+# - AWS CLI and jq installed
 #
 # Usage:
 #   ./scripts/deploy.sh [stack-name]
@@ -26,11 +22,11 @@ set -e  # Exit on error
 set -u  # Exit on undefined variable
 
 # Color codes for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-NC='\033[0m' # No Color
+RED=$'\033[0;31m'
+GREEN=$'\033[0;32m'
+YELLOW=$'\033[1;33m'
+BLUE=$'\033[0;34m'
+NC=$'\033[0m' # No Color
 
 # Configuration
 STACK_NAME="${1:-bioinfo-stepfunctions-demo}"
@@ -65,25 +61,13 @@ print_info() {
 
 print_header "Pre-Deployment Checks"
 
-# Check if AWS CLI is installed
-if ! command -v aws &> /dev/null; then
-    print_error "AWS CLI is not installed"
-    echo "Please install AWS CLI: https://aws.amazon.com/cli/"
+# Send every aws command to the simulated AWS (stops here if it is not running)
+source "$(dirname "${BASH_SOURCE[0]}")/../../../aws_local.sh"
+
+if ! command -v jq &> /dev/null; then
+    print_error "jq is not installed (see README.md)"
     exit 1
 fi
-print_success "AWS CLI is installed"
-
-# Check AWS credentials
-if ! aws sts get-caller-identity &> /dev/null; then
-    print_error "AWS credentials not configured"
-    echo "Please run: aws configure"
-    exit 1
-fi
-print_success "AWS credentials are configured"
-
-# Display account information
-ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-print_info "AWS Account ID: $ACCOUNT_ID"
 print_info "Region: $REGION"
 
 # Check if template file exists
@@ -120,7 +104,7 @@ else
 fi
 
 # Deploy CloudFormation stack
-print_info "Deploying CloudFormation stack (this may take 2-3 minutes)..."
+print_info "Deploying CloudFormation stack..."
 
 aws cloudformation $OPERATION \
     --stack-name "$STACK_NAME" \
@@ -140,7 +124,7 @@ if aws cloudformation wait $WAIT_CONDITION \
     print_success "Stack deployment completed successfully!"
 else
     print_error "Stack deployment failed"
-    print_info "Check CloudFormation console for details"
+    print_info "See the reasons with: aws cloudformation describe-stack-events --stack-name $STACK_NAME"
     exit 1
 fi
 
@@ -160,40 +144,9 @@ OUTPUTS=$(aws cloudformation describe-stacks \
 # Extract specific outputs
 LAMBDA_NAME=$(echo "$OUTPUTS" | jq -r '.[] | select(.OutputKey=="LambdaFunctionName") | .OutputValue')
 STATE_MACHINE_ARN=$(echo "$OUTPUTS" | jq -r '.[] | select(.OutputKey=="StateMachineArn") | .OutputValue')
-CONSOLE_URL=$(echo "$OUTPUTS" | jq -r '.[] | select(.OutputKey=="ConsoleURL") | .OutputValue')
 
 print_success "Lambda Function: $LAMBDA_NAME"
 print_success "State Machine ARN: $STATE_MACHINE_ARN"
-
-################################################################################
-# Test Execution
-################################################################################
-
-print_header "Testing Deployment"
-
-print_info "Starting test execution of state machine..."
-
-EXECUTION_ARN=$(aws stepfunctions start-execution \
-    --state-machine-arn "$STATE_MACHINE_ARN" \
-    --input '{"sample_id":"SAMPLE_TEST_12345","attempt":1}' \
-    --region "$REGION" \
-    --query 'executionArn' \
-    --output text)
-
-print_success "Execution started: $EXECUTION_ARN"
-
-# Wait a moment for execution to process
-print_info "Waiting 5 seconds for execution to process..."
-sleep 5
-
-# Check execution status
-EXECUTION_STATUS=$(aws stepfunctions describe-execution \
-    --execution-arn "$EXECUTION_ARN" \
-    --region "$REGION" \
-    --query 'status' \
-    --output text)
-
-print_info "Execution Status: $EXECUTION_STATUS"
 
 ################################################################################
 # Next Steps
@@ -208,36 +161,19 @@ ${GREEN}✓ All resources deployed successfully!${NC}
 ${YELLOW}Next Steps:${NC}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-1. View Step Functions Console:
-   ${CONSOLE_URL}
-
-2. Execute the state machine:
-   aws stepfunctions start-execution \\
-     --state-machine-arn ${STATE_MACHINE_ARN} \\
-     --input '{"sample_id":"SAMPLE_12345_RNA_SEQ","attempt":1}'
-
-3. View CloudWatch Logs:
-   aws logs tail /aws/lambda/${LAMBDA_NAME} --follow
-
-4. Test with script:
+1. Run the workflow and watch the retries:
    ./scripts/execute.sh
 
-5. Read the tutorial:
+2. See what you created:
+   ${AWS_LOCAL_URL}/moto-api/
+
+3. Read the tutorial:
    cat TUTORIAL.md
 
 ${YELLOW}Cleanup:${NC}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 When finished learning, remove all resources:
    ./scripts/cleanup.sh ${STACK_NAME}
-
-${YELLOW}Cost Information:${NC}
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-All resources are within AWS Free Tier limits:
-- Lambda: 1M free requests/month
-- Step Functions: 4,000 free state transitions/month
-- CloudWatch Logs: 5GB free ingestion/month
-
-Estimated cost: \$0.00 for typical educational usage
 
 ${YELLOW}Support:${NC}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

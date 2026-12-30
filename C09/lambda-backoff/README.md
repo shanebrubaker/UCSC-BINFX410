@@ -16,7 +16,6 @@ This educational project demonstrates **exponential backoff retry logic** using 
 - [Project Structure](#project-structure)
 - [Deployment Options](#deployment-options)
 - [Usage Examples](#usage-examples)
-- [Cost Information](#cost-information)
 - [Troubleshooting](#troubleshooting)
 - [Learning Resources](#learning-resources)
 - [Cleanup](#cleanup)
@@ -30,6 +29,8 @@ This project simulates a common bioinformatics scenario: **calling an unreliable
 - Temporary service unavailability (HTTP 503)
 - Network timeouts
 - Internal server errors (HTTP 500)
+
+Everything runs on a **simulated AWS on your own computer**, so you do not need an AWS account and nothing can be billed. You deploy with the same CloudFormation template and AWS CLI commands you would use on AWS. The simulator stores the workflow but does not run it, so `scripts/run_workflow.py` runs it for you, with the same retry rules and waits.
 
 You'll learn how AWS Step Functions automatically handles these failures using **exponential backoff retry logic**, preventing overwhelming the failing service while maximizing success rates.
 
@@ -113,26 +114,12 @@ By completing this project, you will:
 
 ### Required
 
-1. **AWS Account** (free tier eligible)
-   - Sign up at: https://aws.amazon.com/free/
-
-2. **AWS CLI** installed and configured
+1. **Python 3** with these packages, which include the simulated AWS (Moto) and the AWS CLI:
    ```bash
-   # Install AWS CLI
-   # macOS
-   brew install awscli
-
-   # Linux
-   pip install awscli
-
-   # Windows
-   # Download from: https://aws.amazon.com/cli/
-
-   # Configure credentials
-   aws configure
+   pip install "moto[server]" boto3 awscli
    ```
 
-3. **jq** (JSON processor for scripts)
+2. **jq** (JSON processor for scripts)
    ```bash
    # macOS
    brew install jq
@@ -148,22 +135,23 @@ By completing this project, you will:
 
 - Basic understanding of Python
 - Familiarity with command-line interfaces
-- AWS Console access for visualization
 
 ---
 
 ## 🚀 Quick Start
 
-### 1. Clone or Download This Project
+### 1. Start the Simulated AWS
+
+In a separate Terminal, go to the course folder (the one with `aws_local.py`) and run:
 
 ```bash
-cd /path/to/your/workspace
-# If using git
-git clone <repository-url>
-cd bioinfo-stepfunctions-demo
-
-# Or download and extract the ZIP file
+pip install "moto[server]" boto3 awscli
+python aws_local.py
 ```
+
+Leave that Terminal open while you work. Closing it deletes everything you created in the simulator.
+
+Then, in your first Terminal, go to this folder (`C09/lambda-backoff`).
 
 ### 2. Make Scripts Executable
 
@@ -178,14 +166,12 @@ chmod +x scripts/*.sh
 ```
 
 This will:
-- Validate your AWS credentials
+- Check that the simulated AWS is running
 - Create CloudFormation stack
 - Deploy Lambda function
 - Create Step Functions state machine
 - Configure IAM roles
 - Set up CloudWatch logging
-
-**Expected time:** 2-3 minutes
 
 ### 4. Execute the State Machine
 
@@ -194,17 +180,13 @@ This will:
 ```
 
 This will:
-- Start a new execution
-- Monitor progress in real-time
+- Run the deployed workflow
 - Display retry attempts
 - Show final results
 
 ### 5. View Results
 
-Open the AWS Console URL provided in the output to see:
-- Visual workflow execution
-- Retry timeline
-- CloudWatch logs
+Open http://127.0.0.1:5055/moto-api/ in your browser to see everything you created in the simulator.
 
 ### 6. Clean Up (When Finished)
 
@@ -212,7 +194,7 @@ Open the AWS Console URL provided in the output to see:
 ./scripts/cleanup.sh
 ```
 
-This removes ALL resources to avoid any charges.
+This removes all of the resources. On a real AWS account, this is what stops charges.
 
 ---
 
@@ -233,7 +215,8 @@ This removes ALL resources to avoid any charges.
 │
 ├── scripts/
 │   ├── deploy.sh                       # Deployment automation
-│   ├── execute.sh                      # Execution and monitoring
+│   ├── execute.sh                      # Runs the workflow and shows the logs
+│   ├── run_workflow.py                 # Follows the state machine, with retries
 │   └── cleanup.sh                      # Resource cleanup
 │
 └── examples/
@@ -256,6 +239,8 @@ This removes ALL resources to avoid any charges.
 ### Option 2: Manual CloudFormation
 
 ```bash
+source ../../aws_local.sh   # sends aws commands in this Terminal to the simulator
+
 aws cloudformation create-stack \
   --stack-name bioinfo-stepfunctions-demo \
   --template-body file://infrastructure/cloudformation.yaml \
@@ -265,16 +250,6 @@ aws cloudformation create-stack \
 
 **Pros:** More control, good for learning AWS CLI
 **Best for:** Students comfortable with AWS CLI
-
-### Option 3: AWS Console
-
-1. Go to CloudFormation console
-2. Create Stack → Upload template
-3. Select `infrastructure/cloudformation.yaml`
-4. Follow wizard
-
-**Pros:** Visual interface
-**Best for:** AWS Console learners
 
 ---
 
@@ -286,18 +261,23 @@ aws cloudformation create-stack \
 ./scripts/execute.sh bioinfo-stepfunctions-demo SAMPLE_RNA_SEQ_001
 ```
 
-### View CloudWatch Logs Live
+### View CloudWatch Logs
 
 ```bash
-aws logs tail /aws/lambda/bioinfo-stepfunctions-demo-unreliable-api --follow
+source ../../aws_local.sh   # once per Terminal
+
+aws logs filter-log-events --log-group-name /aws/lambda/bioinfo-stepfunctions-demo-unreliable-api \
+  --query 'events[*].[message]' --output text
 ```
 
 ### Execute via AWS CLI
 
+On AWS, you would start the workflow with this command. The simulator accepts it but does not run your function, so use `./scripts/execute.sh` instead.
+
 ```bash
 aws stepfunctions start-execution \
-  --state-machine-arn arn:aws:states:us-east-1:ACCOUNT_ID:stateMachine:bioinfo-stepfunctions-demo-retry-demo \
-  --input '{"sample_id":"SAMPLE_12345","attempt":1}'
+  --state-machine-arn arn:aws:states:us-east-1:123456789012:stateMachine:bioinfo-stepfunctions-demo-retry-demo \
+  --input '{"sample_id":"SAMPLE_12345"}'
 ```
 
 ### Test Lambda Locally
@@ -307,79 +287,31 @@ cd lambda
 python3 unreliable_api_simulator.py
 ```
 
-### View Execution History
-
-```bash
-aws stepfunctions describe-execution \
-  --execution-arn arn:aws:states:us-east-1:ACCOUNT_ID:execution:bioinfo-stepfunctions-demo-retry-demo:exec-name
-```
-
----
-
-## 💰 Cost Information
-
-### Free Tier Limits (Monthly)
-
-| Service | Free Tier | This Project Usage | Cost |
-|---------|-----------|-------------------|------|
-| **Lambda** | 1M requests<br>400,000 GB-seconds | ~100 invocations<br>~0.3 GB-seconds | $0.00 |
-| **Step Functions** | 4,000 state transitions | ~50 transitions | $0.00 |
-| **CloudWatch Logs** | 5GB ingestion<br>5GB storage | ~10MB | $0.00 |
-
-**Total estimated cost:** $0.00 (well within free tier)
-
-### Beyond Free Tier
-
-If you exceed free tier limits:
-- Lambda: $0.20 per 1M requests + $0.0000166667 per GB-second
-- Step Functions: $0.025 per 1,000 state transitions
-- CloudWatch Logs: $0.50 per GB ingested
-
-**For typical educational usage:** You would need to run this project thousands of times to incur any charges.
-
-### Cost Safety Measures
-
-1. **7-day log retention** (minimal storage)
-2. **128MB Lambda memory** (lowest cost tier)
-3. **Simple state machine** (<100 transitions per execution)
-4. **Cleanup script** removes all resources
-
 ---
 
 ## 🐛 Troubleshooting
 
-### Issue: "Stack already exists"
+### Issue: "The simulated AWS is not running"
 
-**Solution:** Update existing stack or use different name
+**Solution:** Start it in another Terminal, from the course folder, and leave it open:
 ```bash
-./scripts/deploy.sh bioinfo-stepfunctions-demo-v2
+python aws_local.py
 ```
 
-### Issue: "Access Denied" errors
+### Issue: "Could not find state machine ARN"
 
-**Cause:** Insufficient IAM permissions
-
-**Solution:** Ensure your AWS user has permissions for:
-- CloudFormation (full access)
-- Lambda (full access)
-- Step Functions (full access)
-- IAM (role creation)
-- CloudWatch Logs (write access)
-
-### Issue: Execution shows "RUNNING" forever
-
-**Cause:** Lambda function might be stuck
+**Cause:** The workflow is not deployed. This also happens after the simulator restarts, because it starts empty.
 
 **Solution:**
-1. Check CloudWatch logs for errors
-2. Verify Lambda timeout (3 seconds)
-3. Ensure Lambda has proper IAM role
+```bash
+./scripts/deploy.sh
+```
 
-### Issue: All executions succeed immediately
+### Issue: The execution succeeds immediately
 
-**Cause:** Lambda failure rate might be too low (random)
+**Cause:** This is normal. With a 60% failure rate, about 40% of runs succeed on the first try.
 
-**Solution:** Run multiple executions - 60% failure rate means ~40% succeed on first try
+**Solution:** Run it a few more times.
 
 ### Issue: jq command not found
 
@@ -391,15 +323,6 @@ brew install jq
 # Linux
 sudo apt-get install jq
 ```
-
-### Issue: Cannot delete stack - resources in use
-
-**Cause:** Active executions or log streams
-
-**Solution:**
-1. Wait a few minutes for executions to complete
-2. Manually stop any running executions
-3. Try cleanup script again
 
 ---
 
@@ -452,9 +375,11 @@ This removes:
 
 ### Manual Cleanup
 
-If script fails, remove resources manually:
+If the script fails, remove the resources manually, or just restart the simulator:
 
 ```bash
+source ../../aws_local.sh
+
 # 1. Delete CloudFormation stack
 aws cloudformation delete-stack --stack-name bioinfo-stepfunctions-demo
 
@@ -471,6 +396,8 @@ aws logs delete-log-group --log-group-name /aws/vendedlogs/states/bioinfo-stepfu
 Confirm all resources deleted:
 
 ```bash
+source ../../aws_local.sh
+
 # Should return error: Stack not found
 aws cloudformation describe-stacks --stack-name bioinfo-stepfunctions-demo
 ```
@@ -543,4 +470,4 @@ Mark your progress:
 
 **Last Updated:** 2026-01-05
 **AWS SDK Version:** boto3 (Python 3.12)
-**Region:** us-east-1 (free tier recommended)
+**Region:** us-east-1 (simulated)

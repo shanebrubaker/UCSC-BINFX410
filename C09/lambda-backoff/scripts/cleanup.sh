@@ -4,8 +4,8 @@
 # AWS Resources Cleanup Script
 ################################################################################
 #
-# This script removes ALL AWS resources created by this project.
-# Use this after completing the learning exercise to avoid any charges.
+# This script removes everything this project created in the simulated AWS.
+# On a real AWS account, cleaning up like this is what stops charges.
 #
 # Usage:
 #   ./scripts/cleanup.sh [stack-name]
@@ -21,11 +21,11 @@ set -e  # Exit on error
 set -u  # Exit on undefined variable
 
 # Color codes
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-NC='\033[0m'
+RED=$'\033[0;31m'
+GREEN=$'\033[0;32m'
+YELLOW=$'\033[1;33m'
+BLUE=$'\033[0;34m'
+NC=$'\033[0m'
 
 # Configuration
 STACK_NAME="${1:-bioinfo-stepfunctions-demo}"
@@ -56,6 +56,9 @@ print_warning() {
 print_info() {
     echo -e "${YELLOW}ℹ $1${NC}"
 }
+
+# Send every aws command to the simulated AWS (stops here if it is not running)
+source "$(dirname "${BASH_SOURCE[0]}")/../../../aws_local.sh"
 
 ################################################################################
 # Confirmation
@@ -128,7 +131,7 @@ fi
 
 print_header "Deleting CloudFormation Stack"
 
-print_info "Initiating stack deletion (this may take 2-3 minutes)..."
+print_info "Initiating stack deletion..."
 
 aws cloudformation delete-stack \
     --stack-name "$STACK_NAME" \
@@ -149,7 +152,7 @@ else
         --stack-name "$STACK_NAME" \
         --region "$REGION" &> /dev/null; then
         print_error "Stack deletion may have failed"
-        print_info "Check CloudFormation console for details"
+        print_info "See the reasons with: aws cloudformation describe-stack-events --stack-name $STACK_NAME"
         exit 1
     else
         print_success "Stack deleted successfully"
@@ -231,7 +234,7 @@ if [ -n "$LOG_GROUPS" ]; then
         done
         print_success "Log groups deleted"
     else
-        print_info "Log groups retained (will incur minimal storage costs)"
+        print_info "Log groups kept"
     fi
 else
     print_success "No CloudWatch log groups found"
@@ -250,7 +253,7 @@ cat << EOF
 
 ${GREEN}✓ Cleanup Complete!${NC}
 
-${YELLOW}Verification Commands:${NC}
+${YELLOW}Verification Commands:${NC} (first run: source ../../aws_local.sh)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 1. Verify stack deletion:
@@ -265,11 +268,6 @@ ${YELLOW}Verification Commands:${NC}
 
 4. Check IAM roles:
    aws iam list-roles --query 'Roles[?contains(RoleName, \`${STACK_NAME}\`)].RoleName'
-
-${YELLOW}Cost Impact:${NC}
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-All resources that could incur charges have been deleted.
 
 ${YELLOW}Next Steps:${NC}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

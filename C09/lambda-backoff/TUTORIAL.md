@@ -540,7 +540,7 @@ Duration: 345.67 ms  Billed Duration: 346 ms  Memory Size: 128 MB  Max Memory Us
   "timestamp": "2026-01-05T10:30:45.000Z",
   "details": {
     "name": "InvokeUnreliableAPI",
-    "input": "{\"sample_id\":\"SAMPLE_12345\",\"attempt\":1}"
+    "input": "{\"sample_id\":\"SAMPLE_12345\"}"
   }
 }
 
@@ -569,25 +569,16 @@ Duration: 345.67 ms  Billed Duration: 346 ms  Memory Size: 128 MB  Max Memory Us
 #### AWS CLI
 
 ```bash
-# Tail Lambda logs (live)
-aws logs tail /aws/lambda/bioinfo-stepfunctions-demo-unreliable-api --follow
+source ../../aws_local.sh   # sends aws commands in this Terminal to the simulator
 
-# Get logs from last hour
-aws logs tail /aws/lambda/bioinfo-stepfunctions-demo-unreliable-api --since 1h
+# All Lambda logs
+aws logs filter-log-events --log-group-name /aws/lambda/bioinfo-stepfunctions-demo-unreliable-api \
+  --query 'events[*].[message]' --output text
 
-# Filter for failures
-aws logs tail /aws/lambda/bioinfo-stepfunctions-demo-unreliable-api --filter-pattern "FAILURE"
+# Only the failures
+aws logs filter-log-events --log-group-name /aws/lambda/bioinfo-stepfunctions-demo-unreliable-api \
+  --filter-pattern "FAILURE" --query 'events[*].[message]' --output text
 ```
-
-#### AWS Console
-
-1. Go to CloudWatch → Log groups
-2. Select `/aws/lambda/[function-name]`
-3. View log streams (each execution creates one stream)
-4. Use filter patterns:
-   - `[timestamp, request_id, level = "ERROR"]`
-   - `"HTTP 503"`
-   - `"ATTEMPT"`
 
 ### Analyzing Retry Patterns
 
@@ -654,7 +645,7 @@ Look for timestamp differences to verify exponential backoff:
 
 **Tasks:**
 
-1. **Modify Lambda function** to fail 80% of time:
+1. **Modify the Lambda function** in `infrastructure/cloudformation.yaml` to fail 80% of the time:
    ```python
    if random.random() < 0.80:  # Changed from 0.60
        raise Exception(...)
@@ -678,8 +669,8 @@ Look for timestamp differences to verify exponential backoff:
    - Any failures after all retries?
 
 **Expected results:**
-- With 80% failure and 6 attempts: ~(0.2)^6 = 0.000064 chance all fail
-- Most should succeed after 3-5 attempts
+- With 80% failure and 6 attempts: (0.8)^6 = 0.26, so about 1 run in 4 fails every attempt
+- With the original 60% failure rate: (0.6)^6 = 0.047, so about 1 run in 21
 
 ### Exercise 3: Add Custom Error Handling
 
@@ -691,7 +682,7 @@ Look for timestamp differences to verify exponential backoff:
    ```python
    def lambda_handler(event, context):
        # Check for invalid input
-       if 'sample_id' not in event:
+       if not event.get('sample_id'):
            raise ValueError("Missing required field: sample_id")
 
        # Existing retry logic...
@@ -700,6 +691,9 @@ Look for timestamp differences to verify exponential backoff:
 2. **Update Retry configuration:**
    ```json
    "Retry": [{
+     "ErrorEquals": ["ValueError"],
+     "MaxAttempts": 0
+   }, {
      "ErrorEquals": [
        "States.TaskFailed"
      ],
@@ -711,8 +705,14 @@ Look for timestamp differences to verify exponential backoff:
      "ErrorEquals": ["ValueError"],
      "ResultPath": "$.validation_error",
      "Next": "HandleValidationError"
+   }, {
+     "ErrorEquals": ["States.ALL"],
+     "ResultPath": "$.error",
+     "Next": "HandleFailure"
    }]
    ```
+
+   Rules are checked in order, and `States.TaskFailed` matches almost any error. Without the `"MaxAttempts": 0` rule first, a `ValueError` would be retried 5 times.
 
 3. **Add validation error state:**
    ```json
@@ -726,40 +726,25 @@ Look for timestamp differences to verify exponential backoff:
    }
    ```
 
-4. **Test with invalid input:**
+4. **Deploy, then test with an empty sample ID:**
    ```bash
-   aws stepfunctions start-execution \
-     --state-machine-arn <arn> \
-     --input '{"invalid_field":"test"}'
+   ./scripts/deploy.sh
+   ./scripts/execute.sh bioinfo-stepfunctions-demo ""
    ```
 
 **Expected:** Should go directly to HandleValidationError without retries
 
-### Exercise 4: Monitor Costs
+### Exercise 4: Estimate Costs
 
-**Goal:** Understand AWS pricing and stay within free tier
+**Goal:** Understand AWS pricing
+
+The simulator is free, but the same workflow on AWS is billed by usage.
 
 **Tasks:**
 
-1. **Check current usage:**
-   ```bash
-   # Lambda invocations (last 7 days)
-   aws cloudwatch get-metric-statistics \
-     --namespace AWS/Lambda \
-     --metric-name Invocations \
-     --dimensions Name=FunctionName,Value=bioinfo-stepfunctions-demo-unreliable-api \
-     --start-time $(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%S) \
-     --end-time $(date -u +%Y-%m-%dT%H:%M:%S) \
-     --period 86400 \
-     --statistics Sum
+1. **Count your usage:** Add up the attempts (Lambda invocations) from your runs above.
 
-   # Step Functions executions
-   aws stepfunctions list-executions \
-     --state-machine-arn <arn> \
-     --max-results 100
-   ```
-
-2. **Calculate costs:**
+2. **Calculate what it would cost on AWS** (check the current prices, and ignore the free tier):
    ```
    Lambda:
    - Invocations: 50 × $0.20 per 1M = $0.00001
@@ -772,10 +757,7 @@ Look for timestamp differences to verify exponential backoff:
    Total: < $0.01
    ```
 
-3. **Set up billing alert:**
-   - Go to AWS Billing Console
-   - Create budget alert for $1.00
-   - Receive email if exceeded
+3. **Scale it up:** What would it cost to process 1 million samples? Which service costs the most?
 
 ---
 
@@ -996,7 +978,7 @@ aws stepfunctions create-state-machine-alias \
 ```python
 # Local Lambda testing
 if __name__ == "__main__":
-    test_event = {"sample_id": "TEST_001", "attempt": 1}
+    test_event = {"sample_id": "TEST_001", "retry_count": 0}
     result = lambda_handler(test_event, MockContext())
     print(result)
 ```
