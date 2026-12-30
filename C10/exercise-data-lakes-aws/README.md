@@ -5,6 +5,10 @@ This module teaches the core concepts of modern data architecture — data lakes
 
 ---
 
+> **You do not need an AWS account.** These notebooks are for reading: they explain what each step does on AWS, and there is no code to run. The setup steps, costs and commands below describe what you would do on a real account.
+>
+> For hands-on practice, use [`../exercise-data-lakes-local`](../exercise-data-lakes-local), which runs on your own computer.
+
 ## Overview
 
 | # | Exercise | Key Concept | Dataset | Duration |
@@ -34,7 +38,7 @@ This module teaches the core concepts of modern data architecture — data lakes
 - Basic understanding of genomic variant files (VCF format)
 
 ### AWS Account Setup
-You need an AWS account with the following services accessible:
+To run these exercises on AWS, you would need an account with the following services accessible:
 - Amazon S3
 - AWS Glue (Data Catalog + ETL)
 - Amazon Athena (with Athena engine v3)
@@ -75,7 +79,7 @@ exercise-data-lakes/
 
 ---
 
-## Quick Start
+## Quick Start (AWS only)
 
 ### Step 1 — Clone and Configure AWS
 
