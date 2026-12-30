@@ -1,12 +1,8 @@
 # Aurora Serverless v2 CloudFormation Template
 
-> **WARNING: This exercise is for learning purposes only.**
+> **This exercise runs on a simulated AWS on your own computer.** You do not need an AWS account, and nothing can be billed.
 >
-> The CloudFormation template and deployment commands in this exercise are **real** and will create **actual AWS resources** if executed. Running them against a live AWS account **will incur real costs** — Aurora Serverless v2 starts at roughly $43/month for the minimum configuration, plus storage and I/O charges.
->
-> **Do not run the deployment commands** unless you fully understand the costs involved, have explicit permission to use the AWS account, and intend to delete the stack immediately after. The `deploy.sh` script has been modified for this exercise so that the actual AWS commands are commented out and replaced with explanations of what each step would do.
->
-> If you do deploy, always clean up with `aws cloudformation delete-stack` when finished to avoid unexpected charges.
+> The simulator creates the stack and lists every resource in it, but it does not start a database server. You can inspect the cluster, but you cannot connect to it with `psql`.
 
 This CloudFormation template deploys a complete Aurora Serverless v2 PostgreSQL database with all necessary networking infrastructure.
 
@@ -36,7 +32,7 @@ Parameters allow you to customize the deployment without modifying the template.
 **MasterUsername**
 - The master/admin username for database access
 - Must start with a letter and contain only alphanumeric characters
-- Default: `admin`
+- Default: `dbadmin` (`admin` is a reserved word in PostgreSQL on RDS, so AWS rejects it)
 
 **MasterUserPassword**
 - The master password (stored with `NoEcho: true` for security)
@@ -121,7 +117,7 @@ The main Aurora Serverless v2 cluster resource.
 Key Properties:
 - **Engine**: `aurora-postgresql` - PostgreSQL-compatible engine
 - **EngineMode**: `provisioned` - Required for Serverless v2
-- **EngineVersion**: `15.4` - PostgreSQL 15.4 compatible
+- **EngineVersion**: `15.15` - PostgreSQL 15.15 compatible
 - **DatabaseName**: Creates initial database with specified name
 - **MasterUsername/Password**: Admin credentials
 - **DBSubnetGroupName**: Links to the subnet group
@@ -186,71 +182,85 @@ Outputs make important values available after stack creation.
 
 ## Deployment Instructions
 
-> **Cost & Resource Warning:** The commands below are shown for educational purposes. Executing them will create real AWS resources and incur real charges. Do not run these commands unless you intend to deploy to a live account and accept the associated costs.
+### Start the Simulated AWS
 
-### Prerequisites
+In a separate Terminal, go to the course folder (the one with `aws_local.py`) and run:
 
-- AWS CLI installed and configured
-- Appropriate IAM permissions to create VPC, RDS, and Secrets Manager resources
-- AWS account with Aurora Serverless v2 available in your region
+```bash
+pip install "moto[server]" boto3 awscli
+python aws_local.py
+```
+
+Leave that Terminal open while you work. Closing it deletes everything you created in the simulator.
+
+Then, in your first Terminal, go to this folder (`C08/exercise-cloudformation`).
 
 ### Deploy the Stack
 
-#### Option 1: Using AWS CLI
-
-The following command would submit the template to CloudFormation and begin provisioning all resources (VPC, subnets, security group, Aurora cluster, Secrets Manager secret). **Do not run this in the exercise unless intended.**
+#### Option 1: Using the Script
 
 ```bash
-# EDUCATIONAL EXAMPLE — do not run without intending to create real AWS resources
-# aws cloudformation create-stack \
-#   --stack-name aurora-serverless-stack \
-#   --template-body file://aurora-serverless.yaml \
-#   --parameters file://parameters.json \
-#   --capabilities CAPABILITY_IAM
+./deploy.sh validate   # check the template
+./deploy.sh create     # create the stack and show its outputs
+./deploy.sh status     # show the stack status and recent events
+```
+
+Run `./deploy.sh help` to see every command.
+
+#### Option 2: Using AWS CLI
+
+```bash
+source ../../aws_local.sh   # sends aws commands in this Terminal to the simulator
+
+aws cloudformation create-stack \
+  --stack-name aurora-serverless-stack \
+  --template-body file://aurora-serverless.yaml \
+  --parameters file://parameters.json
 ```
 
 What this does:
 - `create-stack` submits the template to CloudFormation
 - `--parameters file://parameters.json` injects values like database name, password, and capacity limits
-- `--capabilities CAPABILITY_IAM` acknowledges that the stack may create IAM resources
-- CloudFormation then provisions all resources defined in `aurora-serverless.yaml` in dependency order
+- CloudFormation then creates all resources defined in `aurora-serverless.yaml` in dependency order
 
-#### Option 2: Using AWS Console
-
-1. Navigate to CloudFormation in AWS Console
-2. Click "Create Stack" > "With new resources"
-3. Upload the `aurora-serverless.yaml` template
-4. Enter parameter values
-5. Review and create
+On AWS, this takes 5-15 minutes. In the simulator, it is immediate.
 
 ### Monitor Deployment
 
-This command would poll the stack status. It is read-only and safe to run against an existing stack, but there is no stack to query in this exercise.
+```bash
+aws cloudformation describe-stacks \
+  --stack-name aurora-serverless-stack \
+  --query 'Stacks[0].StackStatus'
+```
+
+### Look at What You Created
 
 ```bash
-# EDUCATIONAL EXAMPLE — only useful once a stack has been created
-# aws cloudformation describe-stacks \
-#   --stack-name aurora-serverless-stack \
-#   --query 'Stacks[0].StackStatus'
+aws cloudformation describe-stack-resources \
+  --stack-name aurora-serverless-stack \
+  --query 'StackResources[*].[ResourceType,PhysicalResourceId]' --output table
+
+aws rds describe-db-clusters --query 'DBClusters[*].[DBClusterIdentifier,Engine,Status]' --output table
 ```
+
+You can also open http://127.0.0.1:5055/moto-api/ in your browser.
 
 ### Get Connection Information
 
-This would retrieve the Outputs section of a deployed stack, including the cluster endpoint, port, and Secrets Manager ARN.
-
 ```bash
-# EDUCATIONAL EXAMPLE — only useful once a stack has been created
-# aws cloudformation describe-stacks \
-#   --stack-name aurora-serverless-stack \
-#   --query 'Stacks[0].Outputs'
+aws cloudformation describe-stacks \
+  --stack-name aurora-serverless-stack \
+  --query 'Stacks[0].Outputs'
 ```
 
 ## Connecting to the Database
 
+This section shows how you would connect on AWS. The simulator has no database to connect to.
+
 ### From EC2 Instance in Same VPC
 
 ```bash
-psql -h <ClusterEndpoint> -U admin -d mydatabase
+psql -h <ClusterEndpoint> -U dbadmin -d mydatabase
 ```
 
 ### From Lambda Function
@@ -298,6 +308,8 @@ response = rds_data.execute_statement(
 
 ## Cost Considerations
 
+The simulator is free. This is what the stack would cost on AWS.
+
 ### Aurora Serverless v2 Pricing
 
 - Billed per ACU-hour (Aurora Capacity Unit per hour)
@@ -339,14 +351,19 @@ Aurora Serverless v2 automatically scales:
 
 ## Updating the Stack
 
-To modify a deployed stack, you would run:
+Change a value in `parameters.json`, such as `BackupRetentionPeriod`, then run:
 
 ```bash
-# EDUCATIONAL EXAMPLE — modifies a live stack and may cause downtime for certain changes
-# aws cloudformation update-stack \
-#   --stack-name aurora-serverless-stack \
-#   --template-body file://aurora-serverless.yaml \
-#   --parameters file://parameters.json
+./deploy.sh update
+```
+
+or, with the AWS CLI:
+
+```bash
+aws cloudformation update-stack \
+  --stack-name aurora-serverless-stack \
+  --template-body file://aurora-serverless.yaml \
+  --parameters file://parameters.json
 ```
 
 Some changes may cause replacement (downtime):
@@ -356,18 +373,29 @@ Some changes may cause replacement (downtime):
 
 ## Deleting the Stack
 
-If you deployed a stack and want to stop incurring charges, delete it with:
-
 ```bash
-# EDUCATIONAL EXAMPLE — deletes all resources in the stack (charges stop after deletion completes)
-# aws cloudformation delete-stack --stack-name aurora-serverless-stack
+./deploy.sh delete
 ```
 
-A final snapshot will be created automatically (due to `DeletionPolicy: Snapshot`). Note that snapshot storage is also billed, so delete snapshots you no longer need.
+or, with the AWS CLI:
+
+```bash
+aws cloudformation delete-stack --stack-name aurora-serverless-stack
+```
+
+On AWS, a final snapshot would be created automatically (due to `DeletionPolicy: Snapshot`). Snapshot storage is billed, so you would delete snapshots you no longer need. The simulator does not create one.
 
 ## Troubleshooting
 
-### Stack Creation Fails
+### "The simulated AWS is not running"
+
+- Start it in another Terminal, from the course folder: `python aws_local.py`
+
+### Stack Creation Fails in the Simulator
+
+- Start the simulator with `python aws_local.py`, not `moto_server`, which does not support Aurora in CloudFormation
+
+### Stack Creation Fails on AWS
 
 - Check IAM permissions
 - Verify subnet CIDR blocks don't overlap

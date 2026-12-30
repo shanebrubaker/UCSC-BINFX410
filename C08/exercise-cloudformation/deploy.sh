@@ -3,24 +3,13 @@
 # Aurora Serverless v2 CloudFormation Deployment Script
 # This script helps you deploy, update, and manage your Aurora Serverless stack
 #
-# ============================================================
-# EDUCATIONAL EXERCISE WARNING
-# ============================================================
-# This script contains REAL AWS CLI commands that would create
-# actual AWS resources and incur real charges if executed.
+# Everything runs on the simulated AWS on your own computer. Start it first, in
+# another Terminal:  python aws_local.py
 #
-# For this exercise, the commands that create, update, or delete
-# AWS resources have been COMMENTED OUT and replaced with
-# explanations of what each command would do.
+# The simulator creates the stack and all of its resources, but no database
+# server is started, so you cannot connect to the cluster with psql.
 #
-# Do not uncomment and run these commands unless you:
-#   1. Intend to deploy to a live AWS account
-#   2. Understand and accept the associated costs
-#   3. Have permission to use the AWS account
-#
-# Estimated cost of a deployed stack: $43–$100+/month
-# Always delete the stack when done to stop charges.
-# ============================================================
+# On a real AWS account this stack would cost about $43-$100+ per month.
 
 set -e  # Exit on error
 
@@ -54,26 +43,19 @@ print_error() {
     echo -e "${RED}[ERROR]${NC} $1"
 }
 
-# Function to check if AWS CLI is installed
-check_aws_cli() {
-    if ! command -v aws &> /dev/null; then
-        print_error "AWS CLI is not installed. Please install it first."
-        exit 1
-    fi
-    print_success "AWS CLI is installed"
+# Send every aws command to the simulated AWS (stops here if it is not running)
+use_simulator() {
+    source "$(dirname "${BASH_SOURCE[0]}")/../../aws_local.sh"
 }
 
 # Function to validate template
-# validate_template sends the template to the CloudFormation API and checks
-# for syntax errors and invalid resource configurations. This is a read-only
-# call — it does NOT create any resources or incur charges.
+# Checks the template for errors. This does not create any resources.
 validate_template() {
     print_info "Validating CloudFormation template..."
 
-    # This command is safe to run — it only checks syntax, no resources are created.
     if aws cloudformation validate-template \
         --template-body file://${TEMPLATE_FILE} \
-        --region ${REGION} > /dev/null 2>&1; then
+        --region ${REGION} > /dev/null; then
         print_success "Template is valid"
     else
         print_error "Template validation failed"
@@ -82,7 +64,6 @@ validate_template() {
 }
 
 # Function to check if stack exists
-# describe-stacks is a read-only call — safe to run, no charges.
 stack_exists() {
     aws cloudformation describe-stacks \
         --stack-name ${STACK_NAME} \
@@ -90,54 +71,40 @@ stack_exists() {
 }
 
 # Function to create stack
-# EDUCATIONAL NOTE: This function would submit the template to CloudFormation
-# and provision the following real AWS resources:
+# Submits the template to CloudFormation, which creates:
 #   - 1 VPC with 2 private subnets across different Availability Zones
 #   - 1 Internet Gateway and route table
 #   - 1 Security Group for database access control
 #   - 1 RDS DB Subnet Group
-#   - 1 Aurora Serverless v2 PostgreSQL cluster (billed per ACU-hour)
+#   - 1 Aurora Serverless v2 PostgreSQL cluster
 #   - 1 Aurora DB Instance (db.serverless class)
-#   - 1 Secrets Manager secret (billed per secret per month)
+#   - 1 Secrets Manager secret
 #
-# The `wait stack-create-complete` call blocks until all resources are ready,
-# which typically takes 5–15 minutes for an Aurora cluster.
+# The `wait stack-create-complete` call blocks until all resources are ready.
+# That is immediate here, but takes 5-15 minutes for a real Aurora cluster.
 create_stack() {
     print_info "Creating stack: ${STACK_NAME}"
 
-    print_warning "============================================================"
-    print_warning "EXERCISE MODE: The create-stack command is commented out."
-    print_warning "If this were a live deployment, the following would happen:"
-    print_warning "  1. CloudFormation receives the template and parameters"
-    print_warning "  2. Resources are created in dependency order (VPC first,"
-    print_warning "     then subnets, security groups, then Aurora cluster)"
-    print_warning "  3. The script waits 5-15 minutes for the cluster to start"
-    print_warning "  4. Stack outputs (endpoint, port, secret ARN) are displayed"
-    print_warning "  Cost: ~\$43-\$100+/month depending on usage"
-    print_warning "============================================================"
+    aws cloudformation create-stack \
+        --stack-name ${STACK_NAME} \
+        --template-body file://${TEMPLATE_FILE} \
+        --parameters file://${PARAMETERS_FILE} \
+        --region ${REGION} \
+        --tags Key=Environment,Value=Development Key=ManagedBy,Value=CloudFormation
 
-    # COMMENTED OUT — would create real AWS resources and incur charges:
-    #
-    # aws cloudformation create-stack \
-    #     --stack-name ${STACK_NAME} \
-    #     --template-body file://${TEMPLATE_FILE} \
-    #     --parameters file://${PARAMETERS_FILE} \
-    #     --region ${REGION} \
-    #     --tags Key=Environment,Value=Development Key=ManagedBy,Value=CloudFormation
-    #
-    # print_info "Stack creation initiated. Waiting for completion..."
-    #
-    # # This blocks until the stack reaches CREATE_COMPLETE or CREATE_FAILED status
-    # aws cloudformation wait stack-create-complete \
-    #     --stack-name ${STACK_NAME} \
-    #     --region ${REGION}
-    #
-    # print_success "Stack created successfully!"
+    print_info "Stack creation initiated. Waiting for completion..."
+
+    # This blocks until the stack reaches CREATE_COMPLETE or CREATE_FAILED status
+    aws cloudformation wait stack-create-complete \
+        --stack-name ${STACK_NAME} \
+        --region ${REGION}
+
+    print_success "Stack created successfully!"
+    get_outputs
 }
 
 # Function to update stack
-# EDUCATIONAL NOTE: update-stack submits a change set and applies it to an
-# existing stack. CloudFormation computes a diff between the current template
+# update-stack applies a new version of the template to an existing stack. CloudFormation computes a diff between the current template
 # and the new one and only modifies resources that changed.
 # Some changes (e.g., engine version, encryption settings) cause a resource
 # replacement, which means the old resource is deleted and a new one is created.
@@ -145,41 +112,33 @@ create_stack() {
 update_stack() {
     print_info "Updating stack: ${STACK_NAME}"
 
-    print_warning "============================================================"
-    print_warning "EXERCISE MODE: The update-stack command is commented out."
-    print_warning "If this were a live deployment, the following would happen:"
-    print_warning "  1. CloudFormation diffs the current vs. new template"
-    print_warning "  2. Only changed resources are modified or replaced"
-    print_warning "  3. The script waits for UPDATE_COMPLETE status"
-    print_warning "  Note: Some changes require resource replacement (downtime)"
-    print_warning "============================================================"
+    # On AWS, an update that changes nothing is reported as an error
+    if ! RESULT=$(aws cloudformation update-stack \
+        --stack-name ${STACK_NAME} \
+        --template-body file://${TEMPLATE_FILE} \
+        --parameters file://${PARAMETERS_FILE} \
+        --region ${REGION} 2>&1); then
+        if echo "${RESULT}" | grep -q "No updates are to be performed"; then
+            print_warning "No updates are to be performed"
+            return 0
+        fi
+        print_error "${RESULT}"
+        exit 1
+    fi
 
-    # COMMENTED OUT — would modify real AWS resources:
-    #
-    # if aws cloudformation update-stack \
-    #     --stack-name ${STACK_NAME} \
-    #     --template-body file://${TEMPLATE_FILE} \
-    #     --parameters file://${PARAMETERS_FILE} \
-    #     --region ${REGION} 2>&1 | grep -q "No updates are to be performed"; then
-    #     print_warning "No updates are to be performed"
-    #     return 0
-    # fi
-    #
-    # print_info "Stack update initiated. Waiting for completion..."
-    #
-    # aws cloudformation wait stack-update-complete \
-    #     --stack-name ${STACK_NAME} \
-    #     --region ${REGION}
-    #
-    # print_success "Stack updated successfully!"
+    print_info "Stack update initiated. Waiting for completion..."
+
+    aws cloudformation wait stack-update-complete \
+        --stack-name ${STACK_NAME} \
+        --region ${REGION}
+
+    print_success "Stack updated successfully!"
 }
 
 # Function to delete stack
-# EDUCATIONAL NOTE: delete-stack removes all resources in the stack in reverse
-# dependency order. Because the Aurora cluster has DeletionPolicy: Snapshot,
-# CloudFormation first creates a final DB snapshot before deleting the cluster.
-# Snapshot storage continues to be billed after deletion — delete snapshots
-# you no longer need from the RDS console to fully stop charges.
+# delete-stack removes all resources in the stack in reverse dependency order.
+# Because the Aurora cluster has DeletionPolicy: Snapshot, AWS would first take a
+# final DB snapshot, which is billed until you delete it. The simulator does not.
 delete_stack() {
     print_warning "Are you sure you want to delete stack ${STACK_NAME}? (yes/no)"
     read -r response
@@ -191,37 +150,24 @@ delete_stack() {
 
     print_info "Deleting stack: ${STACK_NAME}"
 
-    print_warning "============================================================"
-    print_warning "EXERCISE MODE: The delete-stack command is commented out."
-    print_warning "If this were a live deployment, the following would happen:"
-    print_warning "  1. CloudFormation creates a final Aurora snapshot (billed)"
-    print_warning "  2. All stack resources are deleted in reverse order"
-    print_warning "  3. Hourly Aurora charges stop once the cluster is deleted"
-    print_warning "  4. Remember to delete the final snapshot to stop storage charges"
-    print_warning "============================================================"
+    aws cloudformation delete-stack \
+        --stack-name ${STACK_NAME} \
+        --region ${REGION}
 
-    # COMMENTED OUT — would delete real AWS resources:
-    #
-    # aws cloudformation delete-stack \
-    #     --stack-name ${STACK_NAME} \
-    #     --region ${REGION}
-    #
-    # print_info "Stack deletion initiated. Waiting for completion..."
-    #
-    # aws cloudformation wait stack-delete-complete \
-    #     --stack-name ${STACK_NAME} \
-    #     --region ${REGION}
-    #
-    # print_success "Stack deleted successfully!"
+    print_info "Stack deletion initiated. Waiting for completion..."
+
+    aws cloudformation wait stack-delete-complete \
+        --stack-name ${STACK_NAME} \
+        --region ${REGION}
+
+    print_success "Stack deleted successfully!"
 }
 
 # Function to get stack outputs
-# This is a read-only call — safe to run against an existing stack.
 get_outputs() {
     print_info "Stack outputs for ${STACK_NAME}:"
     echo ""
 
-    # Read-only — no resources created, no charges
     aws cloudformation describe-stacks \
         --stack-name ${STACK_NAME} \
         --region ${REGION} \
@@ -230,11 +176,9 @@ get_outputs() {
 }
 
 # Function to get stack status
-# This is a read-only call — safe to run against an existing stack.
 get_status() {
     print_info "Stack status for ${STACK_NAME}:"
 
-    # Read-only — no resources created, no charges
     STATUS=$(aws cloudformation describe-stacks \
         --stack-name ${STACK_NAME} \
         --region ${REGION} \
@@ -256,12 +200,10 @@ get_status() {
 }
 
 # Function to get connection info
-# This is a read-only call — safe to run against an existing stack.
 get_connection_info() {
     print_info "Database connection information:"
     echo ""
 
-    # Read-only — no resources created, no charges
     OUTPUTS=$(aws cloudformation describe-stacks \
         --stack-name ${STACK_NAME} \
         --region ${REGION} \
@@ -275,8 +217,8 @@ get_connection_info() {
     echo "Port: ${PORT}"
     echo "Database: ${DATABASE}"
     echo ""
-    echo "Connection command:"
-    echo "psql -h ${ENDPOINT} -p ${PORT} -U admin -d ${DATABASE}"
+    echo "On AWS, you would connect with this command (there is no database here):"
+    echo "psql -h ${ENDPOINT} -p ${PORT} -U dbadmin -d ${DATABASE}"
 }
 
 # Function to display usage
@@ -284,19 +226,19 @@ usage() {
     cat << EOF
 Aurora Serverless v2 CloudFormation Deployment Script
 
-EDUCATIONAL EXERCISE: Actual deployment commands are commented out.
-See the WARNING at the top of this script for details.
+Runs on the simulated AWS. Start it first, in another Terminal:
+    python aws_local.py
 
 Usage: $0 [COMMAND] [OPTIONS]
 
 Commands:
-    create      [COMMENTED OUT] Would create a new stack (real AWS resources + charges)
-    update      [COMMENTED OUT] Would update an existing stack
-    delete      [COMMENTED OUT] Would delete the stack
-    status      Show stack status and recent events (read-only, safe)
-    outputs     Show stack outputs (read-only, safe)
-    connect     Show database connection information (read-only, safe)
-    validate    Validate the CloudFormation template (read-only, safe)
+    create      Create a new stack
+    update      Update an existing stack
+    delete      Delete the stack
+    status      Show stack status and recent events
+    outputs     Show stack outputs
+    connect     Show database connection information
+    validate    Validate the CloudFormation template
     help        Show this help message
 
 Options:
@@ -309,23 +251,12 @@ Environment Variables:
     AWS_REGION              Override default region
 
 Examples:
-    # Validate the template (safe — no resources created)
     $0 validate
-
-    # [EXERCISE ONLY — commented out] Create a new stack
-    # $0 create
-
-    # [EXERCISE ONLY — commented out] Update an existing stack
-    # $0 update
-
-    # Get stack outputs (safe — read-only)
-    $0 outputs
-
-    # Check stack status (safe — read-only)
+    $0 create
     $0 status
-
-    # [EXERCISE ONLY — commented out] Delete stack
-    # $0 delete
+    $0 outputs
+    $0 update
+    $0 delete
 
 EOF
 }
@@ -359,7 +290,10 @@ done
 
 # Main execution
 main() {
-    check_aws_cli
+    case ${COMMAND} in
+        help|"") ;;
+        *) use_simulator ;;
+    esac
 
     case ${COMMAND} in
         create)

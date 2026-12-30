@@ -5,7 +5,7 @@
   },
   {
     "ParameterKey": "MasterUsername",
-    "ParameterValue": "admin"
+    "ParameterValue": "dbadmin"
   },
   {
     "ParameterKey": "MasterUserPassword",

@@ -14,8 +14,8 @@ Parameters:
 
   MasterUsername:
     Type: String
-    Default: admin
-    Description: Master username for the database
+    Default: dbadmin
+    Description: Master username for the database ("admin" is reserved and is rejected)
     MinLength: 1
     MaxLength: 16
     AllowedPattern: '[a-zA-Z][a-zA-Z0-9]*'
@@ -188,7 +188,7 @@ Resources:
     Properties:
       Engine: aurora-postgresql
       EngineMode: provisioned
-      EngineVersion: '15.4'
+      EngineVersion: '15.15'
       DatabaseName: !Ref DatabaseName
       MasterUsername: !Ref MasterUsername
       MasterUserPassword: !Ref MasterUserPassword
